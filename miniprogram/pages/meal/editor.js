@@ -51,7 +51,7 @@ module.exports = detail => ({
   },
   change(patch, reset = false) {
     const form = { ...this.data.form, ...patch };
-    if (reset) Object.assign(form, { items: [], warning: '', manual: false });
+    if (reset) Object.assign(form, { items: [], warning: '', manual: false, noteChanged: false });
     if (!detail && (form.beforeImage || form.afterImage || form.description || form.items.length)) {
       try { this.session.draft.write(form); } catch (_) { toast('本地空间不足，草稿未保存'); }
     } else if (!detail) this.session.draft.clear();
@@ -74,7 +74,13 @@ module.exports = detail => ({
     if (!this.data.busy) this.change({ mealType: e.currentTarget.dataset.type });
   },
   description(e) {
-    if (!this.data.busy) this.change({ description: e.detail.value });
+    if (this.data.busy) return;
+    const patch = { description: e.detail.value };
+    if (this.data.form.items.length) {
+      patch.warning = '备注已修改，热量尚未更新。请重新识别或手动核对食物明细。';
+      patch.noteChanged = true;
+    }
+    this.change(patch);
   },
   toggleAll() {
     if (!this.data.busy) this.revise({ allEaten: !this.data.form.allEaten, afterImage: '' });
@@ -115,7 +121,7 @@ module.exports = detail => ({
       const result = detail ? await api.call('reanalyze', { id: this.id }) :
         await api.call('analyze', api.withImages({ ...form, mode }));
       if (this.closed) return;
-      this.change({ ...result, manual: false });
+      this.change({ ...result, manual: false, noteChanged: false });
       this.setData({ editing: true });
     });
   },
@@ -157,17 +163,18 @@ module.exports = detail => ({
     return this.run('正在保存…', async () => {
       const { form, mode } = this.data;
       if (!form.items.length || !mode) throw Error('请先补齐照片和摄入信息');
+      if (form.noteChanged && !await confirm('确认摄入量', '备注修改后未重新识别，确认按当前明细保存？')) return;
       if (detail) {
         await api.call('update', { id: this.id, items: form.items, warning: form.warning || '' });
       } else {
-        await api.call('create', api.withImages({ ...form, mode }));
+        await api.call('create', api.withImages({ ...form, mode, warning: form.noteChanged ? '' : (form.warning || '') }));
         this.session.draft.clear();
       }
       this.finish('已保存');
     });
   },
   discard() {
-    return this.run('', async () => {
+    return this.run('清理草稿…', async () => {
       if (await confirm('放弃本餐？', '这会移除本机草稿及其中的照片。', '放弃')) {
         this.session.draft.clear();
         this.finish('已清除草稿');

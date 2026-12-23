@@ -113,7 +113,9 @@ Page({
     const last = new Date(start + 'T12:00:00');
     last.setDate(last.getDate() - 1);
     this.olderEnd = meals.dateOf(last);
-    this.oldest = start === '1970-01-01' ? '' : start;
+    // On return from detail refresh only the previously visible dates, never the whole collection.
+    const lastGroup = groups[groups.length - 1];
+    this.oldest = lastGroup ? lastGroup.date : (append ? this.oldest : '');
     this.setData({
       groups: append ? this.data.groups.concat(groups) : groups,
       hasOlder: start !== '1970-01-01', loadingDays: false, mealError: mealError || (append && this.data.mealError)

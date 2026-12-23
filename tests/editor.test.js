@@ -41,3 +41,45 @@ test('从草稿恢复并识别、编辑，只有确认时保存，连点不重�
   assert.equal(saves[0].items[0].consumedWeight, 100);
   assert.equal(storage.has(key), false);
 });
+
+test('重新识别仅预览，取消恢复原餐，确认才发出修改，备注可保留', async () => {
+  let page;
+  global.Page = options => { page = options; };
+  const calls = [];
+  const original = {
+    mealType: 'lunch', mode: 'all_eaten', description: '少油', beforeImage: 'https://example.org/pic',
+    items: [{ name: '米饭', consumedWeight: 100, kcalPer100g: 116 }]
+  };
+  wx.cloud.callFunction = async ({ data }) => {
+    calls.push(data.action);
+    return { result: { ok: true, data: data.action === 'get' ? original :
+      { items: [{ name: '米饭', consumedWeight: 200, kcalPer100g: 116 }] } } };
+  };
+  require('../miniprogram/pages/meal/detail/detail');
+  page.setData = function (patch) { Object.assign(this.data, patch); };
+  await page.onLoad({ id: 'meal' });
+  await page.analyze();
+  assert.equal(page.data.totalCalories, 232);
+  page.cancelEdit();
+  assert.equal(page.data.totalCalories, 116);
+  assert.equal(page.data.form.description, '少油');
+  assert.deepEqual(calls, ['get', 'reanalyze']);
+  await page.analyze();
+  await page.save();
+  assert.equal(calls.at(-1), 'update');
+});
+
+test('识别后修改摄入描述，旧数字需要重新核对，不允许无提示保存', async () => {
+  let page;
+  global.Page = options => { page = options; };
+  wx.getStorageSync = () => ({
+    mealType: 'lunch', beforeImage: 'photo', description: '一碗',
+    items: [{ name: '米饭', consumedWeight: 200, kcalPer100g: 116 }]
+  });
+  delete require.cache[require.resolve('../miniprogram/pages/meal/add/add')];
+  require('../miniprogram/pages/meal/add/add');
+  page.setData = function (patch) { Object.assign(this.data, patch); };
+  await page.onLoad({});
+  page.description({ detail: { value: '实际只有半碗' } });
+  assert.match(page.data.form.warning, /重新识别/);
+});

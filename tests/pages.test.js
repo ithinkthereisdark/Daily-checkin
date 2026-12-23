@@ -42,3 +42,25 @@ test('没有打卡的日期仍显示饮食记录，月历任务数保持为零',
   assert.equal(screen.data.dayMeals.length, 1);
   assert.equal(screen.data.dayTotal, 90);
 });
+
+test('第 30 条落在同一天中间时，首页与下一页不拆分、不重复当天热量', async t => {
+  const original = wx.cloud.callFunction;
+  t.after(() => { wx.cloud.callFunction = original; });
+  const rows = Array.from({ length: 32 }, (_, i) => ({
+    date: i < 31 ? today : '2025-01-01', mealTime: '08:00',
+    mealType: 'snack', _id: String(i), totalCalories: 10
+  }));
+  wx.cloud.callFunction = async ({ data }) => {
+    const from = data.offset || 0;
+    const page = rows.filter(r => data.start <= r.date && r.date <= data.end).slice(from, from + 30);
+    return { result: { ok: true, data: { rows: page, more: page.length === 30 } } };
+  };
+  delete require.cache[require.resolve('../miniprogram/pages/history/history')];
+  require('../miniprogram/pages/history/history');
+  await screen.onShow();
+  assert.equal(screen.data.groups[0].total, 310);
+  await screen.loadOlder();
+  assert.deepEqual(screen.data.groups.map(g => g.total), [310, 10]);
+  await screen.onShow();
+  assert.deepEqual(screen.data.groups.map(g => g.total), [310, 10]);
+});
