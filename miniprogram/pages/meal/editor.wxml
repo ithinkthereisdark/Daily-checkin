@@ -1,0 +1,92 @@
+<view class="meal-page">
+  <canvas wx:if="{{!detail}}" type="2d" id="photoCanvas" class="photo-canvas"></canvas>
+  <view wx:if="{{!ready}}" class="panel center">
+    <text>{{error || '正在打开饮食记录…'}}</text>
+    <button wx:if="{{error}}" class="soft" bindtap="reload">重新加载</button>
+  </view>
+  <block wx:else>
+    <view class="panel">
+      <view class="row heading">
+        <text>{{detail ? type.icon + ' ' + type.name : '这顿吃了什么？'}}</text>
+        <text class="meta">{{form.date}} · {{form.mealTime}}</text>
+      </view>
+      <view wx:if="{{!detail}}" class="row choices">
+        <view wx:for="{{types}}" wx:key="key" class="choice {{form.mealType === item.key ? 'active' : ''}}"
+          bindtap="selectMeal" data-type="{{item.key}}">
+          <text class="icon">{{item.icon}}</text>{{item.name}}
+        </view>
+      </view>
+      <view class="row photos">
+        <block wx:for="{{photos}}" wx:key="key">
+          <view wx:if="{{!detail || form[item.key]}}" class="photo">
+            <block wx:if="{{form[item.key]}}">
+              <image class="shot" src="{{form[item.key]}}" data-src="{{form[item.key]}}" mode="aspectFill" bindtap="preview"/>
+              <text class="tag">{{item.label}}</text>
+              <view wx:if="{{!detail}}" class="remove" bindtap="removeImage" data-key="{{item.key}}">×</view>
+            </block>
+            <view wx:else class="empty-shot" bindtap="choose" data-key="{{item.key}}">
+              <text class="plus">＋</text><text>拍{{item.label}}照片</text>
+              <text class="tiny">或从相册选择</text>
+            </view>
+          </view>
+        </block>
+      </view>
+      <block wx:if="{{!detail}}">
+        <view wx:if="{{!form.afterImage}}" class="check" bindtap="toggleAll">
+          <text class="box {{form.allEaten ? 'checked' : ''}}">{{form.allEaten ? '✓' : ''}}</text>全部吃完了，无需餐后照片
+        </view>
+        <text wx:if="{{!form.items.length}}" class="tip">尽量从相同角度拍摄。忘拍餐后照？也可以写下吃了多少。</text>
+        <textarea wx:if="{{!editor}}" class="note" maxlength="300" value="{{form.description}}"
+          disabled="{{!!busy}}" bindinput="description" placeholder="选填，例如米饭吃了一半，菜吃完了" />
+        <view wx:if="{{form.beforeImage}}" class="saved">草稿保存在本机，吃完可回来继续</view>
+      </block>
+      <block wx:else>
+        <view class="tip" wx:if="{{form.mode === 'all_eaten'}}">全部吃完</view>
+        <view class="tip" wx:if="{{form.description}}">备注 · {{form.description}}</view>
+      </block>
+    </view>
+
+    <view wx:if="{{form.items.length || (detail && editing)}}" class="panel">
+      <view class="hero"><text class="amount">{{totalCalories}}</text> kcal</view>
+      <view class="meta center">本餐预计摄入 · {{totalWeight}} g</view>
+      <view wx:for="{{form.items}}" wx:key="index" class="row food" data-index="{{index}}" bindtap="editItem">
+        <view class="info">
+          <view class="food-name">{{item.name}}</view>
+          <view class="meta">{{item.consumedWeight}} g · {{item.kcalPer100g}} kcal/100g</view>
+        </view>
+        <text class="value">{{item.calories}} kcal</text>
+        <text wx:if="{{editing}}" class="pencil">✎</text>
+      </view>
+      <view wx:if="{{editing}}" class="link" bindtap="editItem" data-index="-1">＋ 添加食物</view>
+      <text class="tip">热量为估算值，请按实际摄入情况核对。</text>
+    </view>
+    <view class="notice" wx:if="{{form.warning}}">{{form.warning}}</view>
+    <view class="notice error" wx:if="{{error}}">{{error}}</view>
+    <view wx:if="{{busy}}" class="busy">{{busy}}</view>
+    <block wx:else>
+      <view class="row actions">
+        <button wx:if="{{!detail || !editing}}" class="{{form.items.length ? 'soft' : 'primary'}}"
+          bindtap="analyze" disabled="{{!mode}}">{{form.items.length ? '重新识别' : '✨ AI 计算热量'}}</button>
+        <button wx:if="{{detail && editing}}" class="soft" bindtap="cancelEdit">取消修改</button>
+        <button wx:if="{{detail && !editing}}" class="primary" bindtap="startEdit">编辑记录</button>
+        <button wx:if="{{editing && form.items.length}}" class="primary" bindtap="save" disabled="{{!mode}}">确认保存</button>
+      </view>
+      <view wx:if="{{!detail && mode && !form.items.length}}" class="link" data-index="-1" bindtap="editItem">手动填写食物</view>
+      <view wx:if="{{detail && !editing}}" class="danger" bindtap="deleteMeal">删除记录</view>
+      <view wx:if="{{!detail && (form.beforeImage || form.afterImage || form.description)}}" class="danger" bindtap="discard">放弃本餐</view>
+    </block>
+  </block>
+
+  <view wx:if="{{editor}}" class="mask" bindtap="closeEditor"></view>
+  <view wx:if="{{editor}}" class="sheet">
+    <view class="row heading"><text>{{index >= 0 ? '编辑食物' : '添加食物'}}</text><text class="close" bindtap="closeEditor">×</text></view>
+    <label>食物名称<input value="{{editor.name}}" maxlength="40" data-key="name" bindinput="editField" placeholder="例如：米饭"/></label>
+    <label>实际摄入重量（g）<input type="digit" value="{{editor.consumedWeight}}" data-key="consumedWeight" bindinput="editField" placeholder="克"/></label>
+    <label>每 100 g 热量（kcal）<input type="digit" value="{{editor.kcalPer100g}}" data-key="kcalPer100g" bindinput="editField" placeholder="千卡"/></label>
+    <view class="row subtotal">预计摄入 <text>{{estimated}} kcal</text></view>
+    <view class="row actions">
+      <button wx:if="{{index >= 0}}" class="soft" bindtap="removeItem">删除食物</button>
+      <button class="primary" bindtap="applyItem">确定</button>
+    </view>
+  </view>
+</view>

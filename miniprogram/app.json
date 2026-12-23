@@ -5,6 +5,8 @@
     "pages/accounting/accounting",
     "pages/points/points",
     "pages/detail/detail",
+    "pages/meal/add/add",
+    "pages/meal/detail/detail",
     "pages/tools/tools",
     "pages/tools/audio-trim/index",
     "pages/accounting/add/add",
