@@ -1,5 +1,7 @@
 const db = wx.cloud.database();
 const app = getApp();
+const meals = require('../../utils/meals');
+const mealApi = require('../../utils/mealApi');
 const { getAll } = require('../../utils/db');
 const { ensureEmojiLibrary } = require('../../utils/emoji');
 const { awardCheckin, maybeAwardTaskCompletion, revokeByActionId } = require('../../utils/points');
@@ -21,6 +23,9 @@ function defaultEndDate() {
 
 Page({
   data: {
+    diet: meals.summary([]),
+    draftTitle: '',
+    mealError: '',
     tasks: [],
     activeTasks: [],
     loading: false,
@@ -39,6 +44,7 @@ Page({
   },
 
   onShow() {
+    this.loadMeals();
     this.setData({ backfillToday: todayStr() });
     this.loadEmojiLibrary();
     this.loadData(() => {
@@ -47,6 +53,34 @@ Page({
         this.checkAllDoneAndCelebrate();
       }
     });
+  },
+
+  async loadMeals() {
+    const token = this.mealRequest = {};
+    try {
+      const { draft } = await mealApi.user();
+      if (this.mealRequest !== token) return;
+      const pending = draft.read();
+      const type = pending && meals.types.find(t => t.key === pending.mealType);
+      this.setData({ draftTitle: type ? '继续记录' + type.name + ' · ' + pending.mealTime : '' });
+      const rows = await mealApi.list(todayStr());
+      if (this.mealRequest === token) this.setData({ diet: meals.summary(rows), mealError: '' });
+      if (!this.cleanedMeals) {
+        this.cleanedMeals = true;
+        mealApi.call('cleanup').catch(() => { this.cleanedMeals = false; });
+      }
+    } catch (e) {
+      if (this.mealRequest === token) this.setData({ mealError: e.message });
+    }
+  },
+
+  recordMeal() {
+    wx.navigateTo({ url: '/pages/meal/add/add' });
+  },
+
+  viewMeals() {
+    app.globalData.openMealTimeline = true;
+    wx.switchTab({ url: '/pages/history/history' });
   },
 
   loadEmojiLibrary() {

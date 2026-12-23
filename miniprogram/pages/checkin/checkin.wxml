@@ -53,6 +53,25 @@
     </view>
   </view>
 
+  <view class="diet-card">
+    <view class="diet-row">
+      <text class="checkin-card-title">🍽️ 今日饮食</text>
+      <text class="diet-records" bindtap="viewMeals">记录 ›</text>
+    </view>
+    <view wx:if="{{mealError}}" class="diet-error" bindtap="loadMeals">{{mealError}} · 点击重试</view>
+    <block wx:else>
+      <view class="diet-total"><text>{{diet.total}}</text> kcal</view>
+      <view class="diet-sub">今日预计摄入</view>
+      <view class="diet-row diet-slots">
+        <view wx:for="{{diet.slots}}" wx:key="key" class="diet-slot">
+          <text>{{item.icon}} {{item.name}}</text>
+          <text class="diet-kcal">{{item.kcal === null ? '—' : item.kcal}}</text>
+        </view>
+      </view>
+    </block>
+    <button class="diet-button" bindtap="recordMeal" hover-class="diet-pressed">📷 {{draftTitle || '拍照记一餐'}}</button>
+  </view>
+
   <!-- ====== Management card ====== -->
   <view class="manage-card">
     <view class="manage-card-header">
