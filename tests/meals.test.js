@@ -41,3 +41,8 @@ test('首页汇总多次加餐，时间线按用餐时间与打卡时间混排�
   assert.deepEqual(groups[0].checkins.map(r => r._id), ['m1', 'walk', 'm0']);
   assert.equal(checkins.length, 1);
 });
+
+test('客户端与独立部署的云函数使用同一份热量计算规则', () => {
+  const source = path => require('node:fs').readFileSync(require.resolve(path), 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(source('../miniprogram/utils/calories'), source('../cloudfunctions/photoCalorie/calories'));
+});
