@@ -79,11 +79,11 @@ async function createMeal(store, owner, event) {
 
 function service(store, env) {
   return async function call(owner, event) {
-    check(owner, '请在微信小程序中使用');
-    const allowed = (env.MEAL_OPENIDS || '').split(',').map(x => x.trim()).includes(owner);
+    // Only index.js supplies the WeChat identity. Ignore identity fields in the request.
+    check(typeof owner === 'string' && owner.trim(), '请在微信小程序中使用');
     const { action, id } = event;
-    if (action === 'identity') return { owner, allowed };
-    check(allowed, '暂无饮食记录权限，请配置用餐用户');
+    // Preserve the existing draft key and support clients that still read "allowed".
+    if (action === 'identity') return { owner, allowed: true };
     if (action === 'cleanup') {
       const stale = await store.expired(owner);
       for (const entry of stale) await cleanup(store, owner, entry);
@@ -120,8 +120,10 @@ function service(store, env) {
       input[field] = 'data:image/jpeg;base64,' + bytes.toString('base64');
     }
     const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-    const ok = await store.reserve(hash(owner + ':quota:' + day), owner, day);
+    const ok = await store.reserve(hash(owner + ':quota:' + day), owner, day, 30);
     check(ok, '今日识别次数已用完，仍可手动记录');
+    const shared = await store.reserve(hash('meal-app:' + day), null, day, 60);
+    check(shared, '今日共享识别额度已用完，仍可手动记录');
     return recognize(input, env.DEEPSEEK_API_KEY);
   };
 }

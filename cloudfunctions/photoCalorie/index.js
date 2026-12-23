@@ -32,16 +32,19 @@ const store = {
     return result.data;
   },
   // Atomic compare-and-increment. On first use the unique document ID arbitrates concurrent inserts.
-  async reserve(id, owner, day) {
+  async reserve(id, owner, day, limit) {
+    // Shared quota rows contain only the date and counter, never meal data.
+    const scope = owner ? { _openid: owner } : { scope: 'app' };
+    const query = { _id: id, status: 'quota', ...scope };
     const increment = async () => {
-      const result = await meals.where({ _id: id, _openid: owner, status: 'quota', count: cmd.lt(30) })
+      const result = await meals.where({ ...query, count: cmd.lt(limit) })
         .update({ data: { count: cmd.inc(1) } });
       return result.stats.updated === 1;
     };
     if (await increment()) return true;
-    if (await this.find(owner, id)) return false;
+    if ((await meals.where(query).limit(1).get()).data.length) return false;
     try {
-      await this.create({ _id: id, _openid: owner, date: day, status: 'quota', count: 1 });
+      await this.create({ ...query, date: day, count: 1 });
       return true;
     } catch (_) { return increment(); }
   },

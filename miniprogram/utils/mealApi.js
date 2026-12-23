@@ -18,7 +18,8 @@ let session;
 async function user() {
   if (!session) {
     session = call('identity').then(({ owner, allowed }) => {
-      if (!allowed) throw Error('当前账号未开通记餐，请配置用餐用户');
+      if (allowed === false) throw Error('请重新部署新版 photoCalorie 云函数');
+      if (!owner) throw Error('无法识别当前微信账号，请重新进入小程序');
       return { owner, draft: draftStore(wx, owner) };
     }).catch(e => { session = null; throw e; });
   }
