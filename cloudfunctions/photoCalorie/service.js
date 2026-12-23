@@ -77,7 +77,7 @@ async function createMeal(store, owner, event) {
   return { id };
 }
 
-function service(store, env) {
+function service(store, env, send) {
   return async function call(owner, event) {
     // Only index.js supplies the WeChat identity. Ignore identity fields in the request.
     check(typeof owner === 'string' && owner.trim(), '请在微信小程序中使用');
@@ -124,7 +124,7 @@ function service(store, env) {
     check(ok, '今日识别次数已用完，仍可手动记录');
     const shared = await store.reserve(hash('meal-app:' + day), null, day, 60);
     check(shared, '今日共享识别额度已用完，仍可手动记录');
-    return recognize(input, env.DEEPSEEK_API_KEY);
+    return recognize(input, env.DEEPSEEK_API_KEY, send);
   };
 }
 module.exports = { service, cleanup };

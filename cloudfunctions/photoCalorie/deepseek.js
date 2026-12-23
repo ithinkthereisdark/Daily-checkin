@@ -1,11 +1,29 @@
 const { calculate } = require('./calories');
 const prompt = require('./prompt');
+const https = require('https');
 
 const modes = { before_after: '对照餐前餐后', all_eaten: '全部吃完', described: '按备注判断摄入' };
 
 class Notice extends Error {}
 
-async function recognize(input, key, send = fetch) {
+// The WeChat Node.js 16.13 runtime lacks fetch and AbortSignal.timeout.
+function post(url, { method, headers, body }) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, { method, headers }, res => {
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { data += chunk; });
+      res.on('error', reject);
+      res.on('end', () => resolve({ status: res.statusCode, json: () => JSON.parse(data) }));
+    });
+    const timer = setTimeout(() => req.destroy(Error('DeepSeek timeout')), 22000);
+    req.on('error', reject);
+    req.on('close', () => clearTimeout(timer));
+    req.end(body);
+  });
+}
+
+async function recognize(input, key, send = post) {
   const content = [
     { type: 'text', text: JSON.stringify({ meal: input.mealType, mode: modes[input.mode], note: input.description }) }
   ];
@@ -22,7 +40,7 @@ async function recognize(input, key, send = fetch) {
     try {
       const response = await send('https://api.deepseek.com/chat/completions', {
         method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-        body, signal: AbortSignal.timeout(22000)
+        body
       });
       if (response.status === 402) throw new Notice('DeepSeek 余额不足，请充值后重试');
       if (response.status === 429) throw new Notice('识别请求过于频繁，请稍后重试');

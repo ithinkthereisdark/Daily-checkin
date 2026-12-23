@@ -96,7 +96,7 @@ test('未配置密钥可手动记录，配额用尽不调用模型，缺少餐�
   await assert.rejects(call('alice', { ...create, action: 'analyze', mode: 'before_after' }), /照片/);
 });
 
-test('新账号可自动记餐，每人限 30 次，全小程序共享每日 60 次识别预算', async t => {
+test('新账号可自动记餐，每人限 30 次，全小程序共享每日 60 次识别预算', async () => {
   const db = memory();
   const counts = new Map();
   db.reserve = async (id, owner, day, limit = 30) => {
@@ -105,15 +105,12 @@ test('新账号可自动记餐，每人限 30 次，全小程序共享每日 60 
     counts.set(id, used + 1);
     return true;
   };
-  const call = service(db, { DEEPSEEK_API_KEY: 'test' });
-  const original = global.fetch;
-  t.after(() => { global.fetch = original; });
   let requests = 0;
-  global.fetch = async () => {
+  const call = service(db, { DEEPSEEK_API_KEY: 'test' }, async () => {
     requests++;
     const message = { content: JSON.stringify({ items: create.items }) };
     return { status: 200, json: async () => ({ choices: [{ message }] }) };
-  };
+  });
   const analyze = { ...create, action: 'analyze' };
   for (const owner of ['alice', 'bob']) {
     for (let i = 0; i < 30; i++) assert.equal((await call(owner, analyze)).totalCalories, 75);
