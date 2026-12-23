@@ -2,7 +2,7 @@ const db = wx.cloud.database();
 const app = getApp();
 const meals = require('../../utils/meals');
 const api = require('../../utils/mealApi');
-const { getAll } = require('../../utils/db');
+const { getAll, getTasks } = require('../../utils/db');
 const { revokeByActionId } = require('../../utils/points');
 
 Page({
@@ -45,12 +45,12 @@ Page({
     const token = this.historyRequest = {};
 
     return Promise.all([
-      db.collection('tasks').where({ nickName }).limit(100).get(),
+      getTasks(nickName),
       getAll((limit) => db.collection('checkins').where({ nickName }).orderBy('_id', 'desc').limit(limit))
-    ]).then(async ([tasksRes, allCheckins]) => {
+    ]).then(async ([tasks, allCheckins]) => {
       if (this.historyRequest !== token) return;
       const taskMap = {};
-      tasksRes.data.forEach(t => { taskMap[t._id] = t; });
+      tasks.forEach(t => { taskMap[t._id] = t; });
 
       this._taskMap = taskMap;
       this._allCheckins = allCheckins;

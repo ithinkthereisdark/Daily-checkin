@@ -2,7 +2,7 @@ const db = wx.cloud.database();
 const app = getApp();
 const meals = require('../../utils/meals');
 const mealApi = require('../../utils/mealApi');
-const { getAll } = require('../../utils/db');
+const { getAll, getTasks } = require('../../utils/db');
 const { ensureEmojiLibrary } = require('../../utils/emoji');
 const { awardCheckin, maybeAwardTaskCompletion, revokeByActionId } = require('../../utils/points');
 
@@ -99,18 +99,14 @@ Page({
     const nickName = app.globalData.nickName;
     const today = todayStr();
 
-    Promise.all([
-      db.collection('tasks').where({ nickName }).orderBy('createTime', 'asc').limit(100).get(),
-      getAll((limit) => db.collection('checkins').where({ nickName }).orderBy('_id', 'desc').limit(limit)),
-      db.collection('checkins').where({ nickName, date: today }).limit(100).get()
-    ]).then(([tasksRes, allCheckins, todayCheckinsRes]) => {
-      const tasks = tasksRes.data;
-      // allCheckins is already a flat array from getAll()
+    return Promise.all([
+      getTasks(nickName),
+      getAll((limit) => db.collection('checkins').where({ nickName }).orderBy('_id', 'desc').limit(limit))
+    ]).then(([tasks, allCheckins]) => {
       const todayMap = {};
-      todayCheckinsRes.data.forEach(c => { todayMap[c.taskId] = c; });
-
       const countMap = {};
       allCheckins.forEach(c => {
+        if (c.date === today) todayMap[c.taskId] = c;
         countMap[c.taskId] = (countMap[c.taskId] || 0) + 1;
       });
 
@@ -134,7 +130,7 @@ Page({
         };
       });
 
-      // 按状态分组（查询已按 createTime 升序，组内保持该顺序），空组不展示
+      // 按状态分组，组内保持创建顺序，空组不展示
       const GROUPS = [
         { key: 'active', label: '进行中', emoji: '🏃' },
         { key: 'completed', label: '已完成', emoji: '✅' },

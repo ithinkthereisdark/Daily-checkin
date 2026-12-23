@@ -42,4 +42,12 @@ function getAll(queryFn) {
   return loop();
 }
 
-module.exports = { getAll, MAX_LIMIT };
+// 首页和记录页必须用完整的任务列表关联打卡，单次查询会漏掉第 20 条之后的任务。
+async function getTasks(nickName) {
+  const tasks = await getAll(limit =>
+    db.collection('tasks').where({ nickName }).orderBy('_id', 'desc').limit(limit)
+  );
+  return tasks.sort((a, b) => new Date(a.createTime || 0) - new Date(b.createTime || 0));
+}
+
+module.exports = { getAll, getTasks, MAX_LIMIT };
