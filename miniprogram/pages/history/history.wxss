@@ -387,3 +387,18 @@
   vertical-align: middle;
   font-weight: 500;
 }
+
+.meal-day { margin-top: 28rpx; }
+.meal-heading, .meal-row { display: flex; align-items: center; }
+.meal-heading { justify-content: space-between; font-size: 29rpx; font-weight: bold; margin: 0 8rpx 16rpx; }
+.meal-row { padding: 22rpx 24rpx; background: #fffbf7; border-bottom: 1rpx solid #f5f0eb; }
+.meal-pressed { background: #ffeddf; }
+.meal-copy { flex: 1; min-width: 0; }
+.meal-thumb { width: 100rpx; height: 100rpx; border-radius: 18rpx; margin-right: 18rpx; background: #f7efe5; }
+.meal-top { font-size: 28rpx; font-weight: bold; }
+.meal-time { font-weight: normal; font-size: 23rpx; color: #957b6e; margin-left: 12rpx; }
+.meal-foods { color: #8b7063; font-size: 25rpx; margin-top: 10rpx; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.meal-energy { font-weight: bold; font-size: 26rpx; color: #b35725; margin-left: 12rpx; }
+.day-energy { margin-left: auto; background: #ffe9d6; padding: 6rpx 16rpx; border-radius: 28rpx; font-size: 24rpx; }
+.meal-arrow { color: #ba9580; margin-left: 14rpx; font-size: 38rpx; }
+.more-days { text-align: center; font-size: 26rpx; padding: 20rpx; color: #a45e3a; }

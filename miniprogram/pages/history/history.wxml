@@ -1,3 +1,13 @@
+<template name="meal-row">
+  <view class="meal-row" bindtap="openMeal" data-id="{{row._id}}" hover-class="meal-pressed">
+    <image wx:if="{{row.image}}" src="{{row.image}}" mode="aspectFill" class="meal-thumb" lazy-load />
+    <view class="meal-copy">
+      <view class="meal-top">{{row.title}} <text class="meal-time">{{row.time}}</text></view>
+      <view class="meal-foods">{{row.foods}}</view>
+    </view>
+    <text class="meal-energy">{{row.kcal}} kcal</text><text class="meal-arrow">›</text>
+  </view>
+</template>
 <view class="page">
   <!-- View Toggle -->
   <view class="view-toggle">
@@ -74,37 +84,51 @@
           </view>
         </block>
       </view>
+      <view class="meal-day" wx:if="{{dayMeals.length}}">
+        <view class="meal-heading">🍽️ 饮食记录<text class="meal-energy">{{dayTotal}} kcal</text></view>
+        <view class="checkin-list">
+          <block wx:for="{{dayMeals}}" wx:key="_id">
+            <template is="meal-row" data="{{row:item}}"/>
+          </block>
+        </view>
+      </view>
+      <view wx:if="{{dayError}}" class="more-days" bindtap="tapDate" data-date="{{selectedDate}}">饮食加载失败 · 点击重试</view>
     </view>
   </view>
 
-  <!-- ========== Day View (existing) ========== -->
+  <!-- ========== Day View ========== -->
   <block wx:if="{{viewMode === 'day'}}">
+    <view wx:if="{{mealError}}" class="more-days" bindtap="retryMeals">饮食加载失败 · 点击重试</view>
     <block wx:for="{{groups}}" wx:key="date">
       <view class="date-group">
         <view class="date-header">
           <view class="date-dot"></view>
           <text class="date-text">{{item.date}}</text>
           <text class="date-weekday">{{item.weekday}}</text>
-          <view class="date-paw">
+          <text wx:if="{{item.hasMeals}}" class="meal-energy day-energy">🍽️ {{item.total}} kcal</text>
+          <view wx:else class="date-paw">
             <view class="dp-toe"></view><view class="dp-toe"></view><view class="dp-toe"></view>
             <view class="dp-pad"></view>
           </view>
         </view>
         <view class="checkin-list">
           <block wx:for="{{item.checkins}}" wx:key="_id">
-            <view class="checkin-item" bindlongpress="deleteRecord" data-item="{{item}}">
+            <block wx:if="{{item.isMeal}}">
+              <template is="meal-row" data="{{row:item}}"/>
+            </block>
+            <view wx:else class="checkin-item" bindlongpress="deleteRecord" data-item="{{item}}">
               <text class="item-emoji">{{item.taskEmoji}}</text>
               <view class="item-body">
-                <text class="item-name">{{item.taskName}}<text wx:if="{{item.isBackfill}}" class="backfill-tag">补</text></text>
+                <text class="item-name">{{item.taskName}}<text wx:if="{{item.isBackfill}}" class="backfill-tag">补</text><text class="meal-time">{{item.time}}</text></text>
                 <text wx:if="{{item.description}}" class="item-desc">{{item.description}}</text>
                 <view wx:if="{{item.displayImages.length > 0}}" class="item-images">
                   <image
-                    wx:for="{{item.displayImages}}"
+                    wx:for="{{item.displayImages}}" wx:for-item="pic"
                     wx:key="*this"
-                    src="{{item}}"
+                    src="{{pic}}"
                     mode="aspectFill"
                     class="item-image"
-                    data-url="{{item}}"
+                    data-url="{{pic}}"
                     data-urls="{{item.displayImages}}"
                     bindtap="previewImage">
                   </image>
@@ -122,10 +146,11 @@
       </view>
     </block>
 
-    <view wx:if="{{groups.length === 0}}" class="empty">
+    <view wx:if="{{hasOlder || loadingDays}}" class="more-days" bindtap="loadOlder">{{loadingDays ? '加载中…' : '查看更早的记录'}}</view>
+    <view wx:if="{{!loadingDays && groups.length === 0}}" class="empty">
       <text class="empty-emoji">🐾</text>
-      <text class="empty-text">还没有打卡记录</text>
-      <text class="empty-hint">去打卡页开始你的第一个任务吧~</text>
+      <text class="empty-text">还没有记录</text>
+      <text class="empty-hint">去首页打个卡，或拍照记一餐吧</text>
     </view>
   </block>
 

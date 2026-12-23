@@ -31,3 +31,14 @@ test('首页单独汇总当日餐食，不增加打卡进度', async () => {
   assert.equal(screen.data.diet.total, 90);
   assert.equal(screen.data.tasks.length, 0);
 });
+
+test('没有打卡的日期仍显示饮食记录，月历任务数保持为零', async () => {
+  require('../miniprogram/pages/history/history');
+  await screen.onShow();
+  assert.equal(screen.data.groups[0].hasMeals, true);
+  assert.equal(screen.data.groups[0].checkins[0].title, '🍪 加餐');
+  await screen.tapDate({ currentTarget: { dataset: { date: today } } });
+  assert.equal(screen.data.checkedCount, 0);
+  assert.equal(screen.data.dayMeals.length, 1);
+  assert.equal(screen.data.dayTotal, 90);
+});

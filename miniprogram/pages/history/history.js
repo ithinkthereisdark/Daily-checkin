@@ -1,5 +1,7 @@
 const db = wx.cloud.database();
 const app = getApp();
+const meals = require('../../utils/meals');
+const api = require('../../utils/mealApi');
 const { getAll } = require('../../utils/db');
 const { revokeByActionId } = require('../../utils/points');
 
@@ -7,6 +9,10 @@ Page({
   data: {
     viewMode: 'day',
     groups: [],
+    dayMeals: [],
+    dayTotal: 0,
+    mealError: false,
+    hasOlder: false,
 
     // Month view
     currentYear: 0,
@@ -22,21 +28,27 @@ Page({
 
   onShow() {
     const now = new Date();
-    this.setData({
+    if (app.globalData.openMealTimeline) {
+      app.globalData.openMealTimeline = false;
+      this.setData({ viewMode: 'day', selectedDate: '' });
+    }
+    if (!this.data.currentYear || this.data.viewMode === 'day') this.setData({
       currentYear: now.getFullYear(),
       currentMonth: now.getMonth() + 1,
       monthDisplay: `${now.getFullYear()}年${now.getMonth() + 1}月`
     });
-    this.loadHistory();
+    return this.loadHistory();
   },
 
   loadHistory(callback) {
     const nickName = app.globalData.nickName;
+    const token = this.historyRequest = {};
 
     return Promise.all([
       db.collection('tasks').where({ nickName }).limit(100).get(),
       getAll((limit) => db.collection('checkins').where({ nickName }).orderBy('_id', 'desc').limit(limit))
-    ]).then(([tasksRes, allCheckins]) => {
+    ]).then(async ([tasksRes, allCheckins]) => {
+      if (this.historyRequest !== token) return;
       const taskMap = {};
       tasksRes.data.forEach(t => { taskMap[t._id] = t; });
 
@@ -44,39 +56,78 @@ Page({
       this._allCheckins = allCheckins;
       // allCheckins is already a flat array from getAll()
 
-      // Day view groups
-      const dateMap = {};
-      allCheckins.forEach(c => {
+      this.buildCalendar();
+      this.cards = allCheckins.map(c => {
         const task = taskMap[c.taskId];
         // Backward compat: normalize images to displayImages array
         const displayImages = c.images && c.images.length
           ? c.images
           : (c.image ? [c.image] : []);
-        if (!dateMap[c.date]) dateMap[c.date] = [];
-        dateMap[c.date].push({
+        return {
           ...c,
           displayImages,
           taskName: task ? task.name : '(已删除)',
           taskEmoji: task ? task.emoji : '❓'
-        });
+        };
       });
 
-      const groups = Object.keys(dateMap)
-        .sort((a, b) => b.localeCompare(a))
-        .map(date => ({
-          date,
-          weekday: this.getWeekday(date),
-          checkins: dateMap[date]
-        }));
-
-      this.setData({ groups });
-      this.buildCalendar();
+      const selected = this.data.selectedDate;
+      if (selected) this._selectDate(selected);
+      await this.loadDays(false);
     }).catch(err => {
       console.error('加载记录失败', err);
       wx.showToast({ title: '加载失败', icon: 'none' });
     }).finally(() => {
       if (callback) callback();
     });
+  },
+
+  // Keep complete dates together, even when a page ends halfway through a day.
+  async loadDays(append) {
+    const token = this.dayRequest = {};
+    const end = append ? this.olderEnd : meals.dateOf();
+    const checkins = this.cards.filter(c => c.date <= end);
+    const dates = [...new Set(checkins.map(c => c.date))].sort().reverse();
+    let start = dates[19] || '1970-01-01';
+    let rows = [];
+    let mealError = false;
+    this.setData({ loadingDays: true });
+    try {
+      const page = await api.call('list', { start, end });
+      rows = page.rows;
+      if (page.more) {
+        start = rows[rows.length - 1].date;
+        rows = rows.filter(r => r.date !== start).concat(await api.list(start));
+      }
+      if (!append && this.oldest && this.oldest < start) {
+        start = this.oldest;
+        rows = await api.list(start, end);
+      }
+    } catch (_) {
+      mealError = true;
+      rows = [];
+      start = dates[19] || '1970-01-01';
+    }
+    if (this.dayRequest !== token) return;
+    const groups = meals.timeline(checkins.filter(c => c.date >= start), rows);
+    const last = new Date(start + 'T12:00:00');
+    last.setDate(last.getDate() - 1);
+    this.olderEnd = meals.dateOf(last);
+    this.oldest = start === '1970-01-01' ? '' : start;
+    this.setData({
+      groups: append ? this.data.groups.concat(groups) : groups,
+      hasOlder: start !== '1970-01-01', loadingDays: false, mealError: mealError || (append && this.data.mealError)
+    });
+  },
+
+  loadOlder() {
+    if (!this.data.loadingDays && this.data.hasOlder) return this.loadDays(true);
+  },
+
+  retryMeals() { return this.loadDays(false); },
+
+  openMeal(e) {
+    wx.navigateTo({ url: '/pages/meal/detail/detail?id=' + e.currentTarget.dataset.id });
   },
 
   // ====== Month View ======
@@ -172,10 +223,11 @@ Page({
   tapDate(e) {
     const { date, empty, isFuture } = e.currentTarget.dataset;
     if (empty || isFuture) return;
-    this._selectDate(date);
+    return this._selectDate(date);
   },
 
   _selectDate(date) {
+    const token = this.selectedRequest = {};
     const allCheckins = this._allCheckins || [];
     const taskMap = this._taskMap || {};
 
@@ -215,6 +267,7 @@ Page({
 
     this.setData({
       selectedDate: date,
+      dayMeals: [], dayTotal: 0, dayError: false,
       displayTasks,
       displayCount: displayTasks.length,
       checkedCount: displayTasks.filter(t => t.checkedIn).length,
@@ -227,12 +280,15 @@ Page({
         taskEmoji: taskMap[c.taskId] ? taskMap[c.taskId].emoji : '❓'
       }))
     });
-  },
-
-  getWeekday(dateStr) {
-    const d = new Date(dateStr);
-    const days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-    return days[d.getDay()];
+    return api.list(date).then(rows => {
+      if (this.selectedRequest !== token || this.data.selectedDate !== date) return;
+      this.setData({
+        dayMeals: rows.map(meals.mealCard).sort((a, b) => b.time.localeCompare(a.time)),
+        dayTotal: meals.summary(rows).total
+      });
+    }).catch(() => {
+      if (this.selectedRequest === token) this.setData({ dayError: true });
+    });
   },
 
   deleteRecord(e) {
@@ -246,10 +302,7 @@ Page({
           .then(() => {
             revokeByActionId(item._id, app.globalData.nickName);
             wx.showToast({ title: '已删除', icon: 'success' });
-            const selDate = this.data.selectedDate;
-            this.loadHistory(() => {
-              if (selDate) this._selectDate(selDate);
-            });
+            this.loadHistory();
           })
           .catch(err => {
             console.error('删除失败', err);
